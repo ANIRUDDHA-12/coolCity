@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.pkl
+docker-compose.yml
+
+# Node
+node_modules/
+dist/
+
+# Env
+.env
+.venv*/
+backups/
+data/raw/
+data/cube/
+__pycache__/
+C:pulp_tmp/
+
+# Data (large files, not committed)
+data/raw/*.tif
+data/processed/*.csv
+
+# OS
+.DS_Store

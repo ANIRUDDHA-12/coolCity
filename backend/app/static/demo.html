@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CoolCity AI — Mumbai Urban Heat Mitigation Platform</title>
+
+  <!-- TailwindCSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet 1.9.4 CDN -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Leaflet.draw 1.0.4 CDN -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+  <style>
+    /* Custom Map and Slider styles */
+    .leaflet-popup-content-wrapper {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 0.5rem;
+      border: 1px solid #334155;
+    }
+    .leaflet-popup-tip {
+      background: #0f172a;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="h-full bg-slate-950 text-slate-100 flex flex-col font-sans overflow-hidden">
+
+  <!-- Top App Navigation Bar -->
+  <header class="h-14 border-b border-slate-800 bg-slate-900/90 px-4 flex items-center justify-between shrink-0">
+    <div class="flex items-center space-x-3">
+      <div class="h-8 w-8 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 font-black">
+        CC
+      </div>
+      <div>
+        <h1 class="text-sm font-bold text-white tracking-wide flex items-center gap-2">
+          CoolCity AI
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-medium">Mumbai Portal</span>
+        </h1>
+        <p class="text-[11px] text-slate-400">Urban Heat Island Mitigation & Municipal Budget Allocator</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3 text-xs text-slate-400">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        API Online
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Viewport: Map (Left 70%) & Side Control Panel (Right 30%) -->
+  <main class="flex-1 flex flex-col md:flex-row min-h-0 relative">
+    
+    <!-- Map Container -->
+    <div id="map-container" class="w-full md:w-[70%] h-full relative">
+      <div id="map" class="w-full h-full z-0 bg-slate-900"></div>
+
+      <!-- Floating Legend Overlay -->
+      <div id="map-legend" class="absolute bottom-6 left-6 z-[1000] bg-slate-900/90 backdrop-blur border border-slate-700/80 p-3 rounded-lg shadow-2xl text-xs w-64 pointer-events-auto">
+        <div class="font-semibold text-slate-200 mb-1.5 flex justify-between items-center">
+          <span id="legend-title">Land Surface Temp (°C)</span>
+          <span id="legend-year-badge" class="px-1.5 py-0.5 rounded bg-sky-950 border border-sky-700/60 text-sky-300 font-mono text-[10px]">2024</span>
+        </div>
+        <div id="legend-gradient" class="h-3 rounded-sm mb-1.5 w-full" style="background: linear-gradient(to right, #38bdf8, #facc15, #f97316, #ef4444);"></div>
+        <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+          <span id="legend-min">30.0 °C</span>
+          <span id="legend-mid">36.0 °C</span>
+          <span id="legend-max">42.0 °C</span>
+        </div>
+      </div>
+
+      <!-- Mode Helper Banner -->
+      <div id="map-mode-indicator" class="hidden absolute top-4 left-14 z-[1000] bg-sky-950/90 border border-sky-500/50 text-sky-200 px-3 py-1.5 rounded-md shadow-lg text-xs flex items-center gap-2">
+        <svg class="w-4 h-4 text-sky-400 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+        <span>Use drawing tools to outline an intervention area (min 2,500 sqm)</span>
+      </div>
+    </div>
+
+    <!-- Right Side Control Panel -->
+    <div class="w-full md:w-[30%] h-full bg-slate-900 border-l border-slate-800 flex flex-col z-10 shadow-2xl">
+      
+      <!-- Tab Headers -->
+      <div class="flex border-b border-slate-800 bg-slate-950/70 shrink-0">
+        <button id="tab-btn-heatmap" onclick="switchTab('heatmap')" class="flex-1 py-3 text-xs font-semibold text-sky-400 border-b-2 border-sky-400 flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+          Heat Map
+        </button>
+        <button id="tab-btn-simulate" onclick="switchTab('simulate')" class="flex-1 py-3 text-xs font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"></path></svg>
+          Simulate
+        </button>
+        <button id="tab-btn-optimize" onclick="switchTab('optimize')" class="flex-1 py-3 text-xs font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          Optimize
+        </button>
+      </div>
+
+      <!-- Tab Content Area -->
+      <div class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4">
+        
+        <!-- =================== TAB 1: HEAT MAP =================== -->
+        <div id="tab-content-heatmap" class="space-y-4">
+          
+          <!-- Metric Selector -->
+          <div class="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Map Display Metric</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="metric-btn-lst" onclick="setHeatmapMetric('lst_mean')" class="px-3 py-1.5 rounded-md text-xs font-medium bg-sky-500 text-white shadow-sm flex items-center justify-center gap-1 transition">
+                <span>LST (°C)</span>
+              </button>
+              <button id="metric-btn-hvi" onclick="setHeatmapMetric('hvi_score')" class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center justify-center gap-1 transition">
+                <span>HVI Score</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Historical Year Slider & Play Animation -->
+          <div class="bg-slate-950/60 p-3.5 rounded-lg border border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                <span>Historical Year</span>
+                <span id="slider-year-label" class="text-sky-400 font-bold font-mono text-sm">2024</span>
+              </label>
+              <button id="play-btn" onclick="togglePlayAnimation()" class="px-2.5 py-1 text-xs rounded bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 border border-sky-500/40 flex items-center gap-1 transition">
+                <span id="play-icon">▶</span>
+                <span id="play-text">Play</span>
+              </button>
+            </div>
+
+            <input type="range" id="year-slider" min="0" max="3" step="1" value="3" oninput="onYearSliderChange(this.value)" class="w-full bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            
+            <div class="flex justify-between text-[10px] text-slate-400 font-mono px-0.5">
+              <span>2015</span>
+              <span>2018</span>
+              <span>2021</span>
+              <span>2024</span>
+            </div>
+          </div>
+
+          <!-- Selected Ward Details Card -->
+          <div id="ward-card-container">
+            <div id="ward-card-empty" class="p-6 text-center border border-dashed border-slate-800 rounded-lg text-slate-500 text-xs">
+              <svg class="w-8 h-8 mx-auto mb-2 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+              Click any ward polygon on the map to inspect its historical warming trend and 2030 projection.
+            </div>
+
+            <div id="ward-card-details" class="hidden bg-slate-950/80 border border-slate-800 rounded-lg p-4 space-y-3">
+              <div class="flex justify-between items-start border-b border-slate-800/80 pb-2.5">
+                <div>
+                  <span class="text-[10px] uppercase tracking-wider text-slate-500 font-mono">Ward Analysis</span>
+                  <h3 id="ward-detail-name" class="text-base font-bold text-white leading-tight">Ward Name</h3>
+                </div>
+                <div class="text-right">
+                  <span class="text-[10px] text-slate-400 block" id="ward-detail-metric-name">2024 LST</span>
+                  <span id="ward-detail-metric-val" class="text-sm font-bold text-sky-400 font-mono">-</span>
+                </div>
+              </div>
+
+              <!-- Trend & 2030 Projection Metric Chips -->
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="bg-slate-900/90 p-2.5 rounded border border-slate-800">
+                  <span class="text-[10px] text-slate-400 block mb-0.5">Historical Trend</span>
+                  <span id="ward-detail-trend" class="font-mono font-semibold text-rose-400">+0.000 °C/yr</span>
+                </div>
+                <div class="bg-slate-900/90 p-2.5 rounded border border-slate-800">
+                  <span class="text-[10px] text-slate-400 block mb-0.5">2030 Projection <span class="text-[9px] text-amber-400/90 font-normal">(Illustrative)</span></span>
+                  <span id="ward-detail-proj" class="font-mono font-semibold text-amber-300">00.000 °C</span>
+                </div>
+              </div>
+
+              <!-- Multi-year History Matrix -->
+              <div>
+                <span class="text-[10px] uppercase tracking-wider text-slate-500 font-mono block mb-1.5">Historical Observations</span>
+                <div class="grid grid-cols-4 gap-1 text-center font-mono text-[10px]">
+                  <div class="bg-slate-900 p-1.5 rounded border border-slate-800">
+                    <span class="text-slate-400 block">2015</span>
+                    <span id="hist-2015" class="text-slate-200 font-medium">-</span>
+                  </div>
+                  <div class="bg-slate-900 p-1.5 rounded border border-slate-800">
+                    <span class="text-slate-400 block">2018</span>
+                    <span id="hist-2018" class="text-slate-200 font-medium">-</span>
+                  </div>
+                  <div class="bg-slate-900 p-1.5 rounded border border-slate-800">
+                    <span class="text-slate-400 block">2021</span>
+                    <span id="hist-2021" class="text-slate-200 font-medium">-</span>
+                  </div>
+                  <div class="bg-slate-900 p-1.5 rounded border border-slate-800">
+                    <span class="text-slate-400 block">2024</span>
+                    <span id="hist-2024" class="text-slate-200 font-medium">-</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- =================== TAB 2: SIMULATE =================== -->
+        <div id="tab-content-simulate" class="hidden space-y-4">
+          
+          <div class="bg-slate-950/60 p-3.5 rounded-lg border border-slate-800 space-y-3">
+            <h3 class="text-xs font-semibold text-slate-200 uppercase tracking-wider font-mono">1. Draw Intervention Zone</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Use the Leaflet polygon or rectangle tool on the map to draw your target intervention zone.
+            </p>
+            <div id="drawn-area-badge" class="px-3 py-2 rounded bg-slate-900 border border-slate-700/60 text-xs flex justify-between items-center">
+              <span class="text-slate-400">Selected Area:</span>
+              <span id="drawn-area-val" class="font-mono text-amber-400 font-semibold">None (Draw on map)</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/60 p-3.5 rounded-lg border border-slate-800 space-y-3">
+            <h3 class="text-xs font-semibold text-slate-200 uppercase tracking-wider font-mono">2. Configure Strategy</h3>
+            
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Intervention Type</label>
+              <select id="sim-intervention" onchange="onInterventionChange(this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500">
+                <option value="tree_plantation">Tree Plantation (Rs. 50/sqm, Max ΔNDVI: 0.15)</option>
+                <option value="cool_roofing">Cool Roofing (Rs. 30/sqm, Max ΔNDVI: 0.05)</option>
+                <option value="urban_wetland">Urban Wetland (Rs. 100/sqm, Max ΔNDVI: 0.20)</option>
+              </select>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center mb-1">
+                <label class="text-xs text-slate-400">Requested NDVI Delta</label>
+                <span id="sim-ndvi-val" class="text-xs font-mono text-sky-400 font-bold">0.15</span>
+              </div>
+              <input type="number" id="sim-ndvi-input" min="0.01" max="0.30" step="0.01" value="0.15" oninput="document.getElementById('sim-ndvi-val').innerText = this.value" class="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500">
+            </div>
+
+            <button id="sim-submit-btn" onclick="executeSimulation()" class="w-full py-2.5 px-4 rounded-md bg-sky-500 hover:bg-sky-400 text-white font-medium text-xs shadow-lg transition flex items-center justify-center gap-2">
+              <span id="sim-btn-spinner" class="hidden w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></span>
+              <span id="sim-btn-text">Run Predictive Simulation</span>
+            </button>
+          </div>
+
+          <!-- Simulation Error Banner -->
+          <div id="sim-error-box" class="hidden p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 text-xs"></div>
+
+          <!-- Simulation Results Card -->
+          <div id="sim-results-card" class="hidden bg-slate-950/80 border border-slate-800 rounded-lg p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <span class="text-xs font-semibold text-emerald-400 uppercase tracking-wider font-mono">Simulated Outcomes</span>
+              <span id="sim-res-cost" class="text-xs font-mono font-bold text-slate-200">Rs. 0</span>
+            </div>
+
+            <!-- Cooling & CI -->
+            <div class="bg-slate-900 p-3 rounded border border-slate-800 space-y-1">
+              <div class="text-[10px] text-slate-400 uppercase tracking-wide">Predicted Ward Cooling</div>
+              <div class="flex items-baseline gap-2">
+                <span id="sim-res-cooling" class="text-lg font-bold font-mono text-sky-400">0.000 °C</span>
+                <span class="text-[11px] text-slate-400">cooling effect</span>
+              </div>
+              <div class="text-[11px] text-slate-400 font-mono">
+                95% CI: <span id="sim-res-ci" class="text-slate-300">[0.000, 0.000] °C</span>
+              </div>
+            </div>
+
+            <!-- Affected Wards & Impervious Change -->
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-slate-900 p-2.5 rounded border border-slate-800">
+                <span class="text-[10px] text-slate-400 block mb-0.5">Affected Wards</span>
+                <span id="sim-res-wards" class="font-medium text-slate-200 truncate block">None</span>
+              </div>
+              <div class="bg-slate-900 p-2.5 rounded border border-slate-800">
+                <span class="text-[10px] text-slate-400 block mb-0.5">Impervious Surface</span>
+                <span id="sim-res-imperv" class="font-mono text-slate-200 text-[11px]">0.0% → 0.0%</span>
+              </div>
+            </div>
+
+            <!-- Caveat Alert Box -->
+            <div class="p-2.5 rounded bg-amber-950/30 border border-amber-600/30 text-[11px] text-amber-200/90 leading-relaxed">
+              <span class="font-semibold text-amber-300 block mb-0.5">Caveat:</span>
+              <span id="sim-res-caveat">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- =================== TAB 3: OPTIMIZE =================== -->
+        <div id="tab-content-optimize" class="hidden space-y-4">
+          
+          <div class="bg-slate-950/60 p-3.5 rounded-lg border border-slate-800 space-y-3">
+            <h3 class="text-xs font-semibold text-slate-200 uppercase tracking-wider font-mono">Municipal Budget Allocation</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Solves Integer Linear Program (ILP) with K-Means diversity constraints across 1-hectare units.
+            </p>
+
+            <!-- Preset Buttons -->
+            <div>
+              <label class="block text-xs text-slate-400 mb-1.5">Preset Budgets</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button onclick="setBudgetPreset(1000000)" class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 transition">Rs. 10 Lakhs</button>
+                <button onclick="setBudgetPreset(5000000)" class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 transition">Rs. 50 Lakhs</button>
+                <button onclick="setBudgetPreset(10000000)" class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 transition">Rs. 1 Crore</button>
+              </div>
+            </div>
+
+            <!-- Custom Input -->
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Target Budget (in Rs.)</label>
+              <input type="number" id="opt-budget-input" value="5000000" step="100000" min="100000" class="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500">
+            </div>
+
+            <button id="opt-submit-btn" onclick="executeOptimization()" class="w-full py-2.5 px-4 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-lg transition flex items-center justify-center gap-2">
+              <span id="opt-btn-spinner" class="hidden w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></span>
+              <span id="opt-btn-text">Solve Optimal Allocation</span>
+            </button>
+          </div>
+
+          <!-- Optimization Error Box (Handles 400 Infeasible) -->
+          <div id="opt-error-box" class="hidden p-3 rounded-lg bg-rose-950/60 border border-rose-500/50 text-rose-300 text-xs space-y-1"></div>
+
+          <!-- Optimization Results -->
+          <div id="opt-results-container" class="hidden space-y-3">
+            <div class="flex items-center justify-between bg-slate-950/80 p-3 rounded-lg border border-slate-800">
+              <div>
+                <span class="text-[10px] text-slate-500 uppercase font-mono block">Total Allocated</span>
+                <span id="opt-res-total" class="text-sm font-bold font-mono text-emerald-400">Rs. 0</span>
+              </div>
+              <button id="opt-pdf-btn" onclick="downloadPdfReport()" class="px-3 py-1.5 rounded bg-sky-500 hover:bg-sky-400 text-white text-xs font-medium flex items-center gap-1.5 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                Download PDF
+              </button>
+            </div>
+
+            <!-- Selected Wards Table -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-lg overflow-hidden">
+              <div class="p-2.5 bg-slate-900 border-b border-slate-800 text-[11px] font-semibold text-slate-300 flex justify-between">
+                <span>Selected Wards</span>
+                <span id="opt-ward-count" class="font-mono text-emerald-400 text-[10px]">0 wards</span>
+              </div>
+              <div class="overflow-x-auto max-h-60 custom-scrollbar">
+                <table class="w-full text-left text-[11px]">
+                  <thead class="bg-slate-950 text-slate-400 font-mono text-[10px] border-b border-slate-800 sticky top-0">
+                    <tr>
+                      <th class="p-2">Ward</th>
+                      <th class="p-2">Intervention</th>
+                      <th class="p-2 text-right">Cost</th>
+                      <th class="p-2 text-right">Cooling</th>
+                      <th class="p-2 text-right">Pop.</th>
+                    </tr>
+                  </thead>
+                  <tbody id="opt-table-body" class="divide-y divide-slate-800/60 font-mono">
+                    <!-- Populated via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Global Methodology Footer (Present on all tabs) -->
+      <footer class="p-3 border-t border-slate-800/80 bg-slate-950/90 text-center shrink-0">
+        <p class="text-[10px] text-slate-400 italic">
+          Methodology: Model estimates are relative to the citywide trend, not field measurements.
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <!-- Application Logic (Vanilla JS) -->
+  <script>
+    // --- Global State ---
+    let map;
+    let heatmapGeoJsonLayer = null;
+    let heatmapData = null; // Cached GeoJSON from /api/wards/mumbai/heatmap
+    let currentMetric = 'lst_mean'; // 'lst_mean' or 'hvi_score'
+    const yearsList = ["2015", "2018", "2021", "2024"];
+    let currentYearIdx = 3; // Defaults to 2024
+    let playInterval = null;
+    let selectedWardFeature = null;
+
+    // Leaflet.draw state
+    let drawnItems;
+    let currentDrawnLayer = null;
+
+    // Optimization state
+    let lastBudgetUsed = 5000000;
+    let highlightedWardNames = new Set();
+
+    // --- Helpers: Formatting ---
+    function formatRs(num) {
+      if (num === null || num === undefined || isNaN(num)) return "Rs. 0";
+      return "Rs. " + Math.round(Number(num)).toLocaleString('en-IN');
+    }
+
+    function formatTemp(num) {
+      if (num === null || num === undefined || isNaN(num)) return "-";
+      return Number(num).toFixed(3) + " °C";
+    }
+
+    function formatNumber(num) {
+      if (num === null || num === undefined || isNaN(num)) return "-";
+      return Math.round(Number(num)).toLocaleString('en-IN');
+    }
+
+    // --- Color Palettes & Scales ---
+    function getColor(val, metric) {
+      if (val === null || val === undefined || isNaN(val)) return "#475569";
+      
+      if (metric === 'lst_mean') {
+        // Temperature scale ~ 30°C to 42°C
+        if (val >= 41.0) return "#ef4444"; // red-500
+        if (val >= 39.0) return "#f97316"; // orange-500
+        if (val >= 37.0) return "#facc15"; // yellow-400
+        if (val >= 34.0) return "#38bdf8"; // sky-400
+        return "#3b82f6"; // blue-500
+      } else {
+        // HVI score 0.0 to 1.0
+        if (val >= 0.75) return "#b91c1c"; // deep red
+        if (val >= 0.60) return "#ea580c"; // deep orange
+        if (val >= 0.45) return "#ca8a04"; // gold
+        if (val >= 0.30) return "#16a34a"; // green
+        return "#0284c7"; // light blue
+      }
+    }
+
+    // --- Map Initialization ---
+    function initMap() {
+      // Centered on Mumbai
+      map = L.map('map', {
+        center: [19.0760, 72.8777],
+        zoom: 11,
+        zoomControl: true
+      });
+
+      // CartoDB Dark Matter Tiles (Clean & High Contrast)
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+      maxZoom: 16
+      }).addTo(map);
+      // FeatureGroup to store editable draw layers
+      drawnItems = new L.FeatureGroup();
+      map.addLayer(drawnItems);
+
+      // Initialize Leaflet Draw Control (Polygon & Rectangle only)
+      const drawControl = new L.Control.Draw({
+        position: 'topleft',
+        draw: {
+          polygon: {
+            allowIntersection: false,
+            showArea: true,
+            drawError: { color: '#ef4444', message: 'Intersection not allowed' },
+            shapeOptions: { color: '#38bdf8', weight: 2, fillOpacity: 0.3 }
+          },
+          rectangle: {
+            shapeOptions: { color: '#38bdf8', weight: 2, fillOpacity: 0.3 }
+          },
+          polyline: false,
+          circle: false,
+          circlemarker: false,
+          marker: false
+        },
+        edit: {
+          featureGroup: drawnItems,
+          remove: true
+        }
+      });
+      map.addControl(drawControl);
+
+      // Listen to Leaflet Draw events
+      map.on(L.Draw.Event.CREATED, function (e) {
+        drawnItems.clearLayers();
+        currentDrawnLayer = e.layer;
+        drawnItems.addLayer(currentDrawnLayer);
+
+        // Calculate drawn area in sqm using Leaflet's spherical geodesics
+        const latlngs = currentDrawnLayer.getLatLngs();
+        const areaSqm = L.GeometryUtil ? L.GeometryUtil.geodesicArea(latlngs[0] || latlngs) : estimatePolygonAreaSqm(latlngs);
+        
+        const areaBadge = document.getElementById('drawn-area-val');
+        areaBadge.innerText = Math.round(areaSqm).toLocaleString('en-IN') + " sqm";
+
+        if (areaSqm < 2500) {
+          areaBadge.className = "font-mono text-rose-400 font-semibold";
+          areaBadge.innerText += " (Warning: Min is 2,500 sqm)";
+        } else {
+          areaBadge.className = "font-mono text-emerald-400 font-semibold";
+        }
+      });
+
+      map.on(L.Draw.Event.DELETED, function () {
+        currentDrawnLayer = null;
+        document.getElementById('drawn-area-val').innerText = "None (Draw on map)";
+        document.getElementById('drawn-area-val').className = "font-mono text-amber-400 font-semibold";
+      });
+    }
+
+    // Fallback polygon area estimator if GeometryUtil is omitted
+    function estimatePolygonAreaSqm(latlngs) {
+      const ring = Array.isArray(latlngs[0]) ? latlngs[0] : latlngs;
+      let area = 0;
+      if (ring.length > 2) {
+        for (let i = 0; i < ring.length; i++) {
+          const p1 = ring[i];
+          const p2 = ring[(i + 1) % ring.length];
+          area += ((p2.lng - p1.lng) * Math.PI / 180) * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180));
+        }
+        area = Math.abs(area * 6378137.0 * 6378137.0 / 2.0);
+      }
+      return area;
+    }
+
+    // --- Tab Switching ---
+    function switchTab(tab) {
+      ['heatmap', 'simulate', 'optimize'].forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const content = document.getElementById(`tab-content-${t}`);
+        if (t === tab) {
+          btn.className = "flex-1 py-3 text-xs font-semibold text-sky-400 border-b-2 border-sky-400 flex items-center justify-center gap-1.5 transition";
+          content.classList.remove('hidden');
+        } else {
+          btn.className = "flex-1 py-3 text-xs font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 flex items-center justify-center gap-1.5 transition";
+          content.classList.add('hidden');
+        }
+      });
+
+      const modeIndicator = document.getElementById('map-mode-indicator');
+      if (tab === 'simulate') {
+        modeIndicator.classList.remove('hidden');
+      } else {
+        modeIndicator.classList.add('hidden');
+      }
+
+      // Re-render heatmap layers to reflect active highlight or standard styles
+      renderHeatmapLayer();
+    }
+
+    // --- Fetch & Render Heat Map ---
+    async function loadHeatmapData() {
+      try {
+        const res = await fetch('/api/wards/mumbai/heatmap');
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+        heatmapData = await res.json();
+        renderHeatmapLayer();
+      } catch (err) {
+        console.error("Failed to load heatmap data:", err);
+      }
+    }
+
+    function renderHeatmapLayer() {
+      if (!heatmapData || !map) return;
+      if (heatmapGeoJsonLayer) map.removeLayer(heatmapGeoJsonLayer);
+
+      const targetYear = yearsList[currentYearIdx];
+
+      heatmapGeoJsonLayer = L.geoJSON(heatmapData, {
+        style: function (feature) {
+          const wardName = feature.properties.ward_name;
+          const isOptimized = highlightedWardNames.has(wardName);
+
+          // Value from nested history dict: feature.properties.history[targetYear][metric]
+          const hist = feature.properties.history && feature.properties.history[targetYear];
+          const val = hist ? hist[currentMetric] : null;
+          const baseColor = getColor(val, currentMetric);
+
+          if (isOptimized) {
+            return {
+              fillColor: '#10b981', // Highlighted Emerald
+              weight: 3,
+              opacity: 1,
+              color: '#34d399',
+              fillOpacity: 0.75
+            };
+          }
+
+          return {
+            fillColor: baseColor,
+            weight: 1.5,
+            opacity: 0.8,
+            color: '#1e293b',
+            fillOpacity: 0.65
+          };
+        },
+        onEachFeature: function (feature, layer) {
+          const wardName = feature.properties.ward_name;
+
+          // Tooltip on hover
+          layer.on('mouseover', function (e) {
+            const hist = feature.properties.history && feature.properties.history[targetYear];
+            const val = hist ? hist[currentMetric] : null;
+            const unit = currentMetric === 'lst_mean' ? ' °C' : '';
+            const displayVal = val !== null ? Number(val).toFixed(2) + unit : 'N/A';
+            
+            layer.bindTooltip(`<strong>Ward ${wardName}</strong><br/>${targetYear}: ${displayVal}`, {
+              sticky: true,
+              className: 'leaflet-tooltip-dark'
+            }).openTooltip();
+
+            if (!highlightedWardNames.has(wardName)) {
+              layer.setStyle({ weight: 2.5, color: '#f8fafc', fillOpacity: 0.85 });
+            }
+          });
+
+          layer.on('mouseout', function (e) {
+            if (!highlightedWardNames.has(wardName)) {
+              heatmapGeoJsonLayer.resetStyle(layer);
+            }
+          });
+
+          layer.on('click', function (e) {
+            onWardClicked(feature);
+          });
+        }
+      }).addTo(map);
+
+      updateLegend();
+    }
+
+    function setHeatmapMetric(metric) {
+      currentMetric = metric;
+      const lstBtn = document.getElementById('metric-btn-lst');
+      const hviBtn = document.getElementById('metric-btn-hvi');
+
+      if (metric === 'lst_mean') {
+        lstBtn.className = "px-3 py-1.5 rounded-md text-xs font-medium bg-sky-500 text-white shadow-sm flex items-center justify-center gap-1 transition";
+        hviBtn.className = "px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center justify-center gap-1 transition";
+      } else {
+        hviBtn.className = "px-3 py-1.5 rounded-md text-xs font-medium bg-sky-500 text-white shadow-sm flex items-center justify-center gap-1 transition";
+        lstBtn.className = "px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center justify-center gap-1 transition";
+      }
+
+      renderHeatmapLayer();
+      if (selectedWardFeature) onWardClicked(selectedWardFeature);
+    }
+
+    function onYearSliderChange(idx) {
+      currentYearIdx = parseInt(idx, 10);
+      const yr = yearsList[currentYearIdx];
+      document.getElementById('slider-year-label').innerText = yr;
+      document.getElementById('legend-year-badge').innerText = yr;
+      renderHeatmapLayer();
+      if (selectedWardFeature) onWardClicked(selectedWardFeature);
+    }
+
+    function togglePlayAnimation() {
+      const playIcon = document.getElementById('play-icon');
+      const playText = document.getElementById('play-text');
+
+      if (playInterval) {
+        clearInterval(playInterval);
+        playInterval = null;
+        playIcon.innerText = "▶";
+        playText.innerText = "Play";
+      } else {
+        playIcon.innerText = "⏸";
+        playText.innerText = "Pause";
+        playInterval = setInterval(() => {
+          currentYearIdx = (currentYearIdx + 1) % yearsList.length;
+          document.getElementById('year-slider').value = currentYearIdx;
+          onYearSliderChange(currentYearIdx);
+        }, 1200);
+      }
+    }
+
+    function updateLegend() {
+      const title = document.getElementById('legend-title');
+      const minEl = document.getElementById('legend-min');
+      const midEl = document.getElementById('legend-mid');
+      const maxEl = document.getElementById('legend-max');
+      const grad = document.getElementById('legend-gradient');
+
+      if (currentMetric === 'lst_mean') {
+        title.innerText = "Land Surface Temp (°C)";
+        minEl.innerText = "30.0 °C";
+        midEl.innerText = "36.0 °C";
+        maxEl.innerText = "42.0 °C";
+        grad.style.background = "linear-gradient(to right, #38bdf8, #facc15, #f97316, #ef4444)";
+      } else {
+        title.innerText = "Heat Vulnerability Index";
+        minEl.innerText = "0.00";
+        midEl.innerText = "0.50";
+        maxEl.innerText = "1.00";
+        grad.style.background = "linear-gradient(to right, #0284c7, #16a34a, #ca8a04, #b91c1c)";
+      }
+    }
+
+    // --- Ward Click Event ---
+    function onWardClicked(feature) {
+      selectedWardFeature = feature;
+      const props = feature.properties;
+      const targetYear = yearsList[currentYearIdx];
+
+      document.getElementById('ward-card-empty').classList.add('hidden');
+      document.getElementById('ward-card-details').classList.remove('hidden');
+
+      document.getElementById('ward-detail-name').innerText = `Ward ${props.ward_name}`;
+      document.getElementById('ward-detail-metric-name').innerText = `${targetYear} ${currentMetric === 'lst_mean' ? 'LST' : 'HVI'}`;
+      
+      const hist = props.history && props.history[targetYear];
+      const curVal = hist ? hist[currentMetric] : null;
+      document.getElementById('ward-detail-metric-val').innerText = curVal !== null 
+        ? (currentMetric === 'lst_mean' ? formatTemp(curVal) : Number(curVal).toFixed(3)) 
+        : "N/A";
+
+      // Trend and 2030 projection: feature.properties.trend_c_per_year, feature.properties.projected_2030_lst_mean
+      const trend = props.trend_c_per_year;
+      document.getElementById('ward-detail-trend').innerText = trend !== null && trend !== undefined
+        ? (trend > 0 ? `+${trend.toFixed(3)} °C/yr` : `${trend.toFixed(3)} °C/yr`)
+        : "N/A";
+
+      const proj2030 = props.projected_2030_lst_mean;
+      document.getElementById('ward-detail-proj').innerText = proj2030 !== null && proj2030 !== undefined
+        ? formatTemp(proj2030)
+        : "N/A";
+
+      // Populate history chips
+      yearsList.forEach(yr => {
+        const el = document.getElementById(`hist-${yr}`);
+        const yrData = props.history && props.history[yr];
+        if (yrData && yrData[currentMetric] !== null && yrData[currentMetric] !== undefined) {
+          el.innerText = currentMetric === 'lst_mean' ? yrData[currentMetric].toFixed(1) : yrData[currentMetric].toFixed(2);
+        } else {
+          el.innerText = "-";
+        }
+      });
+    }
+
+    // --- Tab 2: Simulation Execution ---
+    function onInterventionChange(val) {
+      const ndviInput = document.getElementById('sim-ndvi-input');
+      const ndviVal = document.getElementById('sim-ndvi-val');
+      if (val === 'tree_plantation') {
+        ndviInput.value = "0.15";
+      } else if (val === 'cool_roofing') {
+        ndviInput.value = "0.05";
+      } else if (val === 'urban_wetland') {
+        ndviInput.value = "0.20";
+      }
+      ndviVal.innerText = ndviInput.value;
+    }
+
+    async function executeSimulation() {
+      const errorBox = document.getElementById('sim-error-box');
+      const resultsCard = document.getElementById('sim-results-card');
+      const submitBtn = document.getElementById('sim-submit-btn');
+      const spinner = document.getElementById('sim-btn-spinner');
+      const btnText = document.getElementById('sim-btn-text');
+
+      errorBox.classList.add('hidden');
+      resultsCard.classList.add('hidden');
+
+      if (!currentDrawnLayer) {
+        errorBox.innerText = "Please draw a polygon or rectangle on the map first.";
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      const geojsonGeom = currentDrawnLayer.toGeoJSON().geometry;
+      const interventionType = document.getElementById('sim-intervention').value;
+      const ndviDelta = parseFloat(document.getElementById('sim-ndvi-input').value);
+
+      submitBtn.disabled = true;
+      spinner.classList.remove('hidden');
+      btnText.innerText = "Simulating...";
+
+      try {
+        const res = await fetch('/api/simulate/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            geometry: geojsonGeom,
+            intervention_type: interventionType,
+            ndvi_delta: ndviDelta
+          })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          const errMsg = data.detail || (Array.isArray(data.detail) ? data.detail[0].msg : "Simulation failed");
+          throw new Error(errMsg);
+        }
+
+        // Exact fields: cooling, cooling_ci_low, cooling_ci_high, estimated_cost, affected_ward_names, impervious_fraction_before, impervious_fraction_after, caveat
+        document.getElementById('sim-res-cost').innerText = formatRs(data.estimated_cost);
+        document.getElementById('sim-res-cooling').innerText = formatTemp(data.cooling);
+        document.getElementById('sim-res-ci').innerText = `[${formatTemp(data.cooling_ci_low)}, ${formatTemp(data.cooling_ci_high)}]`;
+        document.getElementById('sim-res-wards').innerText = data.affected_ward_names.join(', ') || 'None';
+        document.getElementById('sim-res-imperv').innerText = `${(data.impervious_fraction_before * 100).toFixed(1)}% → ${(data.impervious_fraction_after * 100).toFixed(1)}%`;
+        document.getElementById('sim-res-caveat').innerText = data.caveat;
+
+        resultsCard.classList.remove('hidden');
+      } catch (err) {
+        errorBox.innerText = `Error: ${err.message}`;
+        errorBox.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        spinner.classList.add('hidden');
+        btnText.innerText = "Run Predictive Simulation";
+      }
+    }
+
+    // --- Tab 3: Optimization Execution ---
+    function setBudgetPreset(amount) {
+      document.getElementById('opt-budget-input').value = amount;
+    }
+
+    async function executeOptimization() {
+      const budgetInput = document.getElementById('opt-budget-input');
+      const budget = parseFloat(budgetInput.value);
+      lastBudgetUsed = budget;
+
+      const errorBox = document.getElementById('opt-error-box');
+      const resultsContainer = document.getElementById('opt-results-container');
+      const submitBtn = document.getElementById('opt-submit-btn');
+      const spinner = document.getElementById('opt-btn-spinner');
+      const btnText = document.getElementById('opt-btn-text');
+
+      errorBox.classList.add('hidden');
+      resultsContainer.classList.add('hidden');
+      highlightedWardNames.clear();
+
+      submitBtn.disabled = true;
+      spinner.classList.remove('hidden');
+      btnText.innerText = "Optimizing Allocation...";
+
+      try {
+        const res = await fetch('/api/optimize/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ budget: budget })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          let detail = data.detail || "Optimization failed.";
+          // Handle 400 Infeasible and extract minimum budget
+          const minBudgetMatch = detail.match(/Minimum budget required.*?:\s*([0-9,]+)/i);
+          if (minBudgetMatch) {
+            detail = `Infeasible Budget: ${detail}`;
+          }
+          throw new Error(detail);
+        }
+
+        // Exact fields: selected_wards (ward_name, chosen_intervention, cost, predicted_cooling, population_benefited), total_allocated
+        document.getElementById('opt-res-total').innerText = formatRs(data.total_allocated);
+        document.getElementById('opt-ward-count').innerText = `${data.selected_wards.length} wards selected`;
+
+        const tableBody = document.getElementById('opt-table-body');
+        tableBody.innerHTML = "";
+
+        data.selected_wards.forEach(w => {
+          highlightedWardNames.add(w.ward_name);
+          const tr = document.createElement('tr');
+          tr.className = "hover:bg-slate-900/60 transition";
+          tr.innerHTML = `
+            <td class="p-2 font-semibold text-slate-200">${w.ward_name}</td>
+            <td class="p-2 text-slate-300 capitalize">${w.chosen_intervention.replace(/_/g, ' ')}</td>
+            <td class="p-2 text-right text-emerald-400">${formatRs(w.cost)}</td>
+            <td class="p-2 text-right text-sky-400">${formatTemp(w.predicted_cooling)}</td>
+            <td class="p-2 text-right text-slate-300">${formatNumber(w.population_benefited)}</td>
+          `;
+          tableBody.appendChild(tr);
+        });
+
+        // Highlight selected wards on Leaflet map
+        renderHeatmapLayer();
+        resultsContainer.classList.remove('hidden');
+
+      } catch (err) {
+        errorBox.innerHTML = `<strong>Optimization Notice:</strong><br/>${err.message}`;
+        errorBox.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        spinner.classList.add('hidden');
+        btnText.innerText = "Solve Optimal Allocation";
+      }
+    }
+
+    function downloadPdfReport() {
+      const budget = lastBudgetUsed || 5000000;
+      window.open(`/api/report/${budget}`, '_blank');
+    }
+
+    // --- Onload Bootstrap ---
+    window.addEventListener('DOMContentLoaded', () => {
+      initMap();
+      loadHeatmapData();
+    });
+  </script>
+</body>
+</html>

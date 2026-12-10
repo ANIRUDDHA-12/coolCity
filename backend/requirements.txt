@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+pydantic
+sqlalchemy
+psycopg2-binary
+geoalchemy2
+rasterio
+geopandas
+shapely
+scikit-learn==1.9.0  # must match the version rf_model_anom.pkl / feature_scaler_anom.pkl were saved with
+pandas
+numpy
+pulp==2.8.0  # 4.x removed PULP_CBC_CMD, which optimizer.py imports (see TEAM_STATUS gotchas)
+earthengine-api
+python-dotenv
+scipy
+fpdf2
